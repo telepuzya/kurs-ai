@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Погода</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 32rem; margin: 3rem auto; padding: 0 1rem; }
+    form { display: flex; gap: .5rem; margin: 1.5rem 0; }
+    input { flex: 1; padding: .5rem; font-size: 1rem; }
+    button { padding: .5rem 1rem; font-size: 1rem; cursor: pointer; }
+    #result { min-height: 3rem; }
+    .error { color: #b00020; }
+    .city { font-size: 1.25rem; font-weight: 600; margin: 0 0 .25rem; }
+    .meta { color: #666; font-size: .9rem; margin: 0 0 1rem; }
+    .value { font-size: 1.5rem; margin: .25rem 0; }
+  </style>
+</head>
+<body>
+  <h1>Погода</h1>
+
+  <form id="weather-form">
+    <input id="city" name="city" placeholder="Назва міста" autocomplete="off" required>
+    <button type="submit">Показати</button>
+  </form>
+
+  <div id="result"></div>
+
+  <script>
+    const form = document.getElementById('weather-form');
+    const result = document.getElementById('result');
+
+    function showError(message) {
+      result.className = 'error';
+      result.textContent = message;
+    }
+
+    function showWeather(data) {
+      result.className = '';
+      result.replaceChildren();
+
+      const title = document.createElement('p');
+      title.className = 'city';
+      title.textContent = data.country ? `${data.city}, ${data.country}` : data.city;
+
+      const meta = document.createElement('p');
+      meta.className = 'meta';
+      meta.textContent = `Дані на ${data.time.replace('T', ' ')}`;
+
+      const temperature = document.createElement('p');
+      temperature.className = 'value';
+      temperature.textContent = `Температура: ${data.temperature} ${data.temperature_unit}`;
+
+      const wind = document.createElement('p');
+      wind.className = 'value';
+      wind.textContent = `Вітер: ${data.wind_speed} ${data.wind_speed_unit}`;
+
+      result.append(title, meta, temperature, wind);
+    }
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const city = document.getElementById('city').value.trim();
+
+      if (!city) {
+        showError('Введіть назву міста.');
+        return;
+      }
+
+      result.className = '';
+      result.textContent = 'Запит…';
+
+      try {
+        const response = await fetch('/api/weather?city=' + encodeURIComponent(city));
+        const data = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+          showError(data.error || 'Сталася помилка. Спробуйте ще раз.');
+          return;
+        }
+
+        showWeather(data);
+      } catch (error) {
+        showError('Не вдалося звернутися до сервера.');
+      }
+    });
+  </script>
+</body>
+</html>

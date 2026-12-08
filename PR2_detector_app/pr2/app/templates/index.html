@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Детекція обʼєктів</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 48rem; margin: 3rem auto; padding: 0 1rem; }
+    form { display: flex; gap: .75rem; align-items: center; margin: 1.5rem 0; flex-wrap: wrap; }
+    label { display: flex; gap: .4rem; align-items: center; }
+    input[type="number"] { width: 5rem; padding: .35rem; font-size: 1rem; }
+    button { padding: .5rem 1rem; font-size: 1rem; cursor: pointer; }
+    .error { color: #b00020; }
+    .summary { color: #444; margin: .5rem 0 1rem; }
+    .stage { position: relative; display: inline-block; max-width: 100%; }
+    .stage img { display: block; max-width: 100%; height: auto; }
+    .box { position: absolute; border: 2px solid #1565c0; box-sizing: border-box; }
+    .box span { position: absolute; top: -1.4rem; left: -2px; background: #1565c0; color: #fff; font-size: .75rem; padding: .1rem .3rem; white-space: nowrap; }
+    table { border-collapse: collapse; width: 100%; margin-top: 1rem; font-size: .95rem; }
+    th, td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid #ddd; }
+  </style>
+</head>
+<body>
+  <h1>Детекція обʼєктів</h1>
+
+  <form id="detect-form">
+    <input id="image" type="file" name="image" accept="image/*" required>
+    <label>Поріг упевненості
+      <input id="confidence" type="number" name="confidence" min="0" max="1" step="0.05" value="0.25">
+    </label>
+    <button type="submit">Знайти обʼєкти</button>
+  </form>
+
+  <div id="result"></div>
+
+  <script>
+    const form = document.getElementById('detect-form');
+    const result = document.getElementById('result');
+    const fileInput = document.getElementById('image');
+    const confidenceInput = document.getElementById('confidence');
+
+    function showError(message) {
+      result.className = 'error';
+      result.textContent = message;
+    }
+
+    function percent(value, total) {
+      return (value / total * 100) + '%';
+    }
+
+    function render(data, previewUrl) {
+      result.className = '';
+      result.replaceChildren();
+
+      const summary = document.createElement('p');
+      summary.className = 'summary';
+      summary.textContent =
+        `Знайдено обʼєктів: ${data.count}. Час inference: ${data.inference_ms} мс. ` +
+        `Поріг: ${data.confidence_threshold}.`;
+
+      const stage = document.createElement('div');
+      stage.className = 'stage';
+      const img = document.createElement('img');
+      img.src = previewUrl;
+      img.alt = 'Завантажене зображення';
+      stage.append(img);
+
+      const { width, height } = data.image;
+      data.objects.forEach((obj) => {
+        const box = document.createElement('div');
+        box.className = 'box';
+        box.style.left = percent(obj.bbox.x1, width);
+        box.style.top = percent(obj.bbox.y1, height);
+        box.style.width = percent(obj.bbox.x2 - obj.bbox.x1, width);
+        box.style.height = percent(obj.bbox.y2 - obj.bbox.y1, height);
+        const label = document.createElement('span');
+        label.textContent = `${obj.class} ${(obj.confidence * 100).toFixed(1)}%`;
+        box.append(label);
+        stage.append(box);
+      });
+
+      const table = document.createElement('table');
+      const head = table.createTHead().insertRow();
+      ['Клас', 'Упевненість', 'Рамка (x1, y1, x2, y2)'].forEach((title) => {
+        const th = document.createElement('th');
+        th.textContent = title;
+        head.append(th);
+      });
+      const body = table.createTBody();
+      data.objects.forEach((obj) => {
+        const row = body.insertRow();
+        row.insertCell().textContent = obj.class;
+        row.insertCell().textContent = (obj.confidence * 100).toFixed(1) + '%';
+        const b = obj.bbox;
+        row.insertCell().textContent = `${b.x1}, ${b.y1}, ${b.x2}, ${b.y2}`;
+      });
+
+      result.append(summary, stage);
+      if (data.objects.length) {
+        result.append(table);
+      }
+    }
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const file = fileInput.files[0];
+      if (!file) {
+        showError('Оберіть зображення.');
+        return;
+      }
+
+      const data = new FormData();
+      data.append('image', file);
+      data.append('confidence', confidenceInput.value);
+
+      result.className = '';
+      result.textContent = 'Обробка…';
+
+      try {
+        const response = await fetch('/api/detect', { method: 'POST', body: data });
+        const payload = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+          showError(payload.error || 'Сталася помилка. Спробуйте ще раз.');
+          return;
+        }
+
+        render(payload, URL.createObjectURL(file));
+      } catch (error) {
+        showError('Не вдалося звернутися до сервера.');
+      }
+    });
+  </script>
+</body>
+</html>
